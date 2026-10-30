@@ -2,7 +2,7 @@
 
 - Sign-in required: off.
 - Notes: the text between the two lines below.
-- Attachment: `.build/appstore/demo.sqlite`, made with
+- Attachment: `demo.zip` (App Review takes no .sqlite file), holding `.build/appstore/demo.sqlite`, made with
   `cp scripts/fixtures/demo/ref.sqlite .build/appstore/demo.sqlite` (`scripts/seed-demo.sh`
   writes `ref.sqlite`: synthetic demo data only, two small tables).
 
@@ -10,8 +10,8 @@
 
 No account or sign-in. SequelBridge is a client for the user's own databases (MySQL/MariaDB, PostgreSQL, SQLite, ClickHouse) and connects only to servers the user configures.
 
-To try it without a server, use the attached demo.sqlite:
-1. Save demo.sqlite in a folder, for example Documents.
+To try it without a server, use the attached demo.zip, which holds demo.sqlite:
+1. Unzip it and keep demo.sqlite in a folder, for example Documents.
 2. In SequelBridge, click New Connection, choose SQLite, click Browse… and choose demo.sqlite. Allow its folder when asked: SQLite writes its journal beside the file.
 3. Click Add to Favorites. On the home window, tick "demo" and click Connect.
 4. The left panel lists the tables; the Query tab runs SQL, for example SELECT * FROM regions;
