@@ -9,7 +9,7 @@ App Store Connect keeps every line break.
 - Keywords (100): mysql,postgresql,postgres,sqlite,clickhouse,mariadb,sql,database,query,duckdb,ssh,client
 - Support URL: https://github.com/wadekarg/SequelBridge/issues
 - Marketing URL: https://sequelbridge.pages.dev
-- Privacy Policy URL: https://sequelbridge.pages.dev/privacy.html (live once `website/` is deployed with `privacy.html`: the site is deployed by hand)
+- Privacy Policy URL: https://sequelbridge.pages.dev/privacy
 - Category: Developer Tools; secondary: Productivity
 - Price: Free, all territories
 - Age rating: 4+ (none of the content questions apply)
