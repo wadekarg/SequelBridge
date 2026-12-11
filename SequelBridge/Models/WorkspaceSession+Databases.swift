@@ -57,9 +57,9 @@ extension WorkspaceSession {
         let alias = conn.alias
         let current = selectedDatabase[alias]
         let outcome = QueryEffects.afterRun(sql, database: current)
-        // MySQL switches database with USE, PostgreSQL schema with SET search_path; other
-        // engines only re-read their lists.
-        if conn.engine == .mysql || conn.engine == .postgres, outcome.database != current {
+        // MySQL and ClickHouse switch database with USE, PostgreSQL schema with SET
+        // search_path; other engines only re-read their lists.
+        if conn.engine == .mysql || conn.engine == .postgres || conn.engine == .clickhouse, outcome.database != current {
             let dbs = availableDatabases[alias] ?? []
             if let db = outcome.database {
                 if !dbs.contains(db) { availableDatabases[alias] = (dbs + [db]).sorted() }   // so the picker can show it

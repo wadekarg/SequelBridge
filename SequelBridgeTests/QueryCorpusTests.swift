@@ -236,8 +236,8 @@ final class CorpusRun {
                 ?? QueryResult(columns: ["Result"], rows: [["Done"]], executionTime: 0)
         case .native(let alias, let serverSQL, let database):
             return try await engine.nativeQuery(alias: alias, sql: serverSQL, database: database)
-        case .clickhouse(let alias, let chSQL):
-            return try await engine.clickhouseQuery(alias: alias, sql: chSQL)
+        case .clickhouse(let alias, let chSQL, let database):
+            return try await engine.clickhouseQuery(alias: alias, sql: chSQL, database: database)
         case .passthrough(let alias, let serverSQL):
             let (first, stream) = try await engine.openServerRead(
                 alias: alias, serverSQL: serverSQL,

@@ -46,9 +46,10 @@ final class ClickHouseClient {
     /// to the statement: appended to `INSERT … VALUES (…)` it was read as one more row
     /// ("Cannot parse input"), and `DELETE` and a statement with its own FORMAT refused it.
     /// A statement with its own FORMAT clause comes back as that text, a line per row.
-    func query(_ sql: String) async throws -> QueryResult {
+    /// `database` is where unqualified names point (nil or empty: the server's default).
+    func query(_ sql: String, database: String? = nil) async throws -> QueryResult {
         let start = Date()
-        let text = try await post(sql)
+        let text = try await post(sql, database: database)
         var result: QueryResult
         if Self.hasOwnFormat(sql) {
             var lines = text.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
@@ -86,10 +87,11 @@ final class ClickHouseClient {
         inflight?.cancel()
     }
 
-    private func post(_ body: String) async throws -> String {
+    private func post(_ body: String, database: String? = nil) async throws -> String {
         var url = baseURL
         url.append(queryItems: [URLQueryItem(name: "default_format", value: "TSVWithNamesAndTypes")])
         if readOnly { url.append(queryItems: [URLQueryItem(name: "readonly", value: "2")]) }
+        if let database, !database.isEmpty { url.append(queryItems: [URLQueryItem(name: "database", value: database)]) }
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
         request.httpBody = Data(body.utf8)

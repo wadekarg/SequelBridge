@@ -97,8 +97,14 @@ struct QueryRouteTests {
 
     @Test("ClickHouse runs everything on its client; SQLite in SQLite itself, in an open transaction through DuckDB")
     func clickhouseAndSQLite() {
-        #expect(route("SELECT 1", [ch]) == .clickhouse(alias: "logs", sql: "SELECT 1"))
-        #expect(route("INSERT INTO t VALUES (1)", [ch]) == .clickhouse(alias: "logs", sql: "INSERT INTO t VALUES (1)"))
+        #expect(route("SELECT 1", [ch]) == .clickhouse(alias: "logs", sql: "SELECT 1", database: "default"))
+        #expect(route("INSERT INTO t VALUES (1)", [ch]) == .clickhouse(alias: "logs", sql: "INSERT INTO t VALUES (1)", database: "default"))
+        // The database picked in the left panel goes with the statement: unqualified names mean
+        // a table there, as on MySQL. (Sent without one, they meant one in ClickHouse's `default`.)
+        #expect(route("SELECT * FROM hits", [ch], picked: ["logs": "analytics"])
+                == .clickhouse(alias: "logs", sql: "SELECT * FROM hits", database: "analytics"))
+        // USE picks that database, as on MySQL: over HTTP it lasted only its own request.
+        #expect(route("USE analytics", [ch]) == .use(alias: "logs", database: "analytics"))
         #expect(route("SELECT datetime('now')", [lite], picked: ["ref": "main"])
                 == .passthrough(alias: "ref", serverSQL: "SELECT datetime('now')"))
         #expect(route("INSERT OR REPLACE INTO t VALUES (1)", [lite], picked: ["ref": "main"])
@@ -115,7 +121,9 @@ struct QueryRouteTests {
         #expect(route("SELECT 1", both, active: "crm") == .passthrough(alias: "crm", serverSQL: "SELECT 1"))
         #expect(route("SELECT * FROM shop.orders o JOIN crm.contacts c ON c.id = o.id", both) == .acrossServers)
         #expect(route("SELECT * FROM logs.hits", [my, ch]) == .clickhouse(alias: "logs", sql: SQLBuilder.clickhouseSoleServerSQL(
-            "SELECT * FROM logs.hits", alias: "logs", database: "default")))
+            "SELECT * FROM logs.hits", alias: "logs", database: "default"), database: "default"))
+        #expect(route("SELECT 1", [my, ch], active: "logs", picked: ["logs": "analytics"])
+                == .clickhouse(alias: "logs", sql: "SELECT 1", database: "analytics"))
         #expect(route("SELECT 1", []) == .scanner(sql: "SELECT 1", context: nil))
     }
 

@@ -626,6 +626,7 @@ struct QueryPanelView: View {
         let sql: String
 
         var clickhouseAlias: String? = nil
+        var clickhouseDatabase: String? = nil
         // A MySQL or PostgreSQL statement that returns no rows runs on its server as typed
         // (Sequel Ace's way): DuckDB refused their own syntax and changed what it accepted.
         var asTyped: (alias: String, serverSQL: String)? = nil
@@ -655,8 +656,9 @@ struct QueryPanelView: View {
         case .native(let alias, let serverSQL, let database):
             native = (alias, serverSQL, database)
             sql = baseSQL
-        case .clickhouse(let alias, let chSQL):
+        case .clickhouse(let alias, let chSQL, let database):
             clickhouseAlias = alias
+            clickhouseDatabase = database
             sql = chSQL
         case .passthrough(let alias, let serverSQL):
             passthrough = (alias, serverSQL)
@@ -789,7 +791,7 @@ struct QueryPanelView: View {
                     }
                 } else if let chAlias = clickhouseAlias {
                     // ClickHouse runs on its own native client — no DuckDB streaming.
-                    let result = try await manager.queryEngine.clickhouseQuery(alias: chAlias, sql: sql)
+                    let result = try await manager.queryEngine.clickhouseQuery(alias: chAlias, sql: sql, database: clickhouseDatabase)
                     setTab { $0.result = runClock.stamped(result); $0.isRunning = false }
                     resolveResultEditing(tabID: tabID, runID: runID, sql: baseSQL,
                                          columns: result.columns, databases: runDatabases, active: runActive)

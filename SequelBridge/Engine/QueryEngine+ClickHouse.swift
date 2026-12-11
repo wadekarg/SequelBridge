@@ -52,12 +52,14 @@ extension QueryEngine {
         setAttachedDatabase(c.database, for: c.alias)
     }
 
-    func clickhouseQuery(alias: String, sql: String) async throws -> QueryResult {
+    /// `database`: where unqualified names point, the database picked in the left panel
+    /// (nil: the server's default).
+    func clickhouseQuery(alias: String, sql: String, database: String? = nil) async throws -> QueryResult {
         try ensureReads(sql, alias: alias)
         let client = try clickhouseClient(for: alias)
         let start = Date()
         do {
-            let r = try await client.query(sql)
+            let r = try await client.query(sql, database: database)
             logStatement(sql, r.totalRowCount, nil, Date().timeIntervalSince(start))
             return r
         } catch {
