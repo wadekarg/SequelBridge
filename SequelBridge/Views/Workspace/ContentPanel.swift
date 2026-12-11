@@ -56,6 +56,10 @@ struct ContentPanel: View {
 
     private var pageSize: Int { appSettings.contentPageSize }
 
+    /// Rows can be deleted here: a key tells them apart, the connection may write, and it
+    /// isn't ClickHouse (whose rows go with ALTER TABLE … DELETE in the Query tab).
+    private var rowsDeletable: Bool { !pkColumns.isEmpty && !isLoading && !conn.engine.isNative && !conn.readOnly }
+
     private var pageCount: Int? { ContentPaging.pageCount(total: totalRows, pageSize: pageSize) }
 
     private var pageLabel: String {
@@ -134,7 +138,8 @@ struct ContentPanel: View {
                         sortAscending = ascending
                         page = 0
                         Task { await load() }
-                    }
+                    },
+                    onDeleteRows: rowsDeletable ? { confirmingDelete = true } : nil
                 )
                 .id(table.id)   // reset per-table grid state (sort chevron, widths)
             }
@@ -151,7 +156,7 @@ struct ContentPanel: View {
         // As in Sequel Ace: rows are deleted on the server only after a yes. One click deleted them.
         .confirmationDialog(selectedRowIndices.count == 1 ? "Delete this row?" : "Delete \(selectedRowIndices.count) rows?",
                             isPresented: $confirmingDelete) {
-            Button(selectedRowIndices.count == 1 ? "Delete Row" : "Delete \(selectedRowIndices.count) Rows", role: .destructive) {
+            Button(RowDeletion.title(count: selectedRowIndices.count), role: .destructive) {
                 Task { await deleteSelectedRows() }
             }
             Button("Cancel", role: .cancel) {}
@@ -245,8 +250,8 @@ struct ContentPanel: View {
             }
             .buttonStyle(.bordered)
             .controlSize(.small)
-            .disabled(selectedRowIndices.isEmpty || pkColumns.isEmpty || isLoading || conn.engine.isNative || conn.readOnly)
-            .help(conn.readOnly ? "Read-only connection" : (pkColumns.isEmpty ? "Need primary key to delete rows" : "Delete selected row(s)"))
+            .disabled(selectedRowIndices.isEmpty || !rowsDeletable)
+            .help(conn.readOnly ? "Read-only connection" : (pkColumns.isEmpty ? "Need primary key to delete rows" : "Delete selected row(s) (⌫)"))
             .accessibilityIdentifier("content.deleteRows")
 
             // Duplicate the selected row (⌘D), as in Sequel Ace: the copy opens in the row

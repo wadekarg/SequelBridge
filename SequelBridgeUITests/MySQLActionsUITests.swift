@@ -146,6 +146,38 @@ class MySQLActionsUITests: XCTestCase {
         run("DROP TABLE ui_del")
     }
 
+    /// ⌫ and the right-click menu delete the selected rows too, after the same question:
+    /// only the − under the grid did, and a tester asked whether rows could be deleted.
+    func testDeleteKeyAndRightClickDeleteSelectedRows() throws {
+        pick(database: "sbwrite")
+        run("DROP TABLE IF EXISTS ui_del2; CREATE TABLE ui_del2 (id INT PRIMARY KEY, note VARCHAR(20)); "
+            + "INSERT INTO ui_del2 VALUES (1, 'keep'), (2, 'gone1'), (3, 'gone2'), (4, 'gone3')")
+        XCTAssertTrue(table("ui_del2").waitForExistence(timeout: 30), "the new table didn't appear in the left panel")
+        table("ui_del2").click()
+        app.typeKey("2", modifierFlags: .command)
+        let grid = element("results.grid")
+        let gone1 = grid.staticTexts["gone1"], gone2 = grid.staticTexts["gone2"], gone3 = grid.staticTexts["gone3"]
+        XCTAssertTrue(gone3.waitForExistence(timeout: 30), "the Content tab didn't show the rows")
+
+        gone1.click()
+        XCUIElement.perform(withKeyModifiers: .command) { gone2.click() }
+        app.typeKey(.delete, modifierFlags: [])
+        try XCTUnwrap(dialogButton("Cancel"), "⌫ didn't ask about the selected rows").click()
+        XCTAssertTrue(gone1.exists && gone2.exists, "Cancel deleted rows")
+        app.typeKey(.delete, modifierFlags: [])
+        try XCTUnwrap(dialogButton("Delete 2 Rows"), "⌫ didn't ask about both selected rows").click()
+        XCTAssertTrue(waitForGone(gone1) && waitForGone(gone2), "the rows deleted with ⌫ stayed on screen")
+
+        gone3.rightClick()
+        let item = app.menuItems["Delete Row"]
+        XCTAssertTrue(item.waitForExistence(timeout: 5), "the right-click menu has no Delete Row")
+        item.click()
+        try XCTUnwrap(dialogButton("Delete Row"), "Delete Row in the menu didn't ask first").click()
+        XCTAssertTrue(waitForGone(gone3), "the row deleted from the menu stayed on screen")
+        expectValue("SELECT CONCAT('left=', COUNT(*), ':', MIN(note)) AS v FROM ui_del2", "left=1:keep", "the wrong rows were deleted")
+        run("DROP TABLE ui_del2")
+    }
+
     func testAddRowInContent() throws {
         pick(database: "sbwrite")
         run("DROP TABLE IF EXISTS ui_add; CREATE TABLE ui_add (id INT PRIMARY KEY, note VARCHAR(20))")

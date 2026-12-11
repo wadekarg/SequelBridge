@@ -39,6 +39,22 @@ struct ForeignKeyLinks {
     let follow: (_ row: Int, _ column: Int) -> Void
 }
 
+/// Deleting the selected rows from a grid (the Content tab), as in Sequel Ace: ⌫ and the
+/// right-click menu lead to the same question as the − under the grid.
+enum RowDeletion {
+    /// ⌫ or ⌦, alone or with ⌘ (Finder's Move to Trash). ⌦ and the arrow keys report fn
+    /// and the keypad flag, Caps Lock its own: none of them is a modifier here.
+    static func isDeleteKey(keyCode: UInt16, modifiers: NSEvent.ModifierFlags) -> Bool {
+        let mods = modifiers.intersection(.deviceIndependentFlagsMask).subtracting([.function, .numericPad, .capsLock])
+        return (keyCode == 51 || keyCode == 117) && (mods.isEmpty || mods == .command)
+    }
+
+    /// The menu item's and the question's button: "Delete Row", "Delete 3 Rows".
+    static func title(count: Int) -> String {
+        count == 1 ? "Delete Row" : "Delete \(count) Rows"
+    }
+}
+
 struct ResultsTableView: View {
     let result: QueryResult
     var tableName: String? = nil
@@ -46,6 +62,8 @@ struct ResultsTableView: View {
     var foreignKeys: ForeignKeyLinks? = nil
     var onSelectionChange: ((Set<Int>) -> Void)? = nil
     var onSortChange: ((Int, Bool) -> Void)? = nil
+    /// Asks to delete the selected rows (⌫, the right-click menu). Nil where rows can't be deleted.
+    var onDeleteRows: (() -> Void)? = nil
 
     var body: some View {
         _ResultsTable(
@@ -54,7 +72,8 @@ struct ResultsTableView: View {
             cellEditing: cellEditing,
             foreignKeys: foreignKeys,
             onSelectionChange: onSelectionChange,
-            onSortChange: onSortChange
+            onSortChange: onSortChange,
+            onDeleteRows: onDeleteRows
         )
     }
 
@@ -140,6 +159,7 @@ private struct _ResultsTable: NSViewRepresentable {
     let foreignKeys: ForeignKeyLinks?
     let onSelectionChange: ((Set<Int>) -> Void)?
     let onSortChange: ((Int, Bool) -> Void)?
+    let onDeleteRows: (() -> Void)?
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
@@ -624,7 +644,18 @@ private struct _ResultsTable: NSViewRepresentable {
                     }
                 }
             }
+            if let delete = parent.onDeleteRows, !sel.isEmpty {
+                menu.addItem(.separator())
+                menu.addItem(withTitleAction: RowDeletion.title(count: sel.count)) { delete() }
+            }
             return menu
+        }
+
+        /// ⌫ on selected rows: the owner's question, where rows can be deleted. False otherwise.
+        func deleteSelectedRows() -> Bool {
+            guard let table, !table.selectedRowIndexes.isEmpty, let delete = parent.onDeleteRows else { return false }
+            delete()
+            return true
         }
 
         func selectAllRows() {
@@ -778,6 +809,10 @@ private final class ResultsNSTableView: NSTableView {
         }
         if !cmdOrCtrl.isEmpty, event.charactersIgnoringModifiers == "a" {
             coordinator?.selectAllRows(); return
+        }
+        if RowDeletion.isDeleteKey(keyCode: event.keyCode, modifiers: event.modifierFlags),
+           coordinator?.deleteSelectedRows() == true {
+            return
         }
         super.keyDown(with: event)
     }
