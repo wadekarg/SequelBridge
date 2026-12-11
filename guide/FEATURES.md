@@ -165,8 +165,10 @@ the server refuses the value, the old one comes back and the server's message is
 with **Edit Again** to fix the value or **Discard**. **Set to NULL** is on the cell's
 right-click menu. A cell that can't be edited says why instead: the connection is
 read-only, the table has no primary key, or it is ClickHouse, where a row write is an
-asynchronous table mutation. Rows can also be inserted and deleted, on the same terms;
-deleting asks first, saying how many rows go.
+asynchronous table mutation. Rows can also be inserted and deleted, on the same terms:
+select them (⌘-click, ⇧-click) and press ⌫, click **−** under the grid, or right-click
+and choose **Delete Row** (**Delete 3 Rows** with three selected). Deleting asks first,
+saying how many rows go.
 ⌘D duplicates the selected row: the copy opens in the row sheet without what the server
 fills in itself (an auto-increment key), and each empty field says what it will get (a
 default, NULL, the server's own number) or that it is required.
@@ -334,6 +336,7 @@ it):
 | ⌃⌘R | Refresh the tables |
 | ⌘J | Jump to a page, or set the rows a page shows (Content) |
 | ⌘D | Duplicate the selected row (Content) |
+| ⌫ | Delete the selected rows, asked first (Content) |
 | ⌘, | Settings |
 | ⌘? | SequelBridge Help: the guide |
 | Click a table | Open it |

@@ -2,6 +2,17 @@
 
 Notable changes, newest first. The format follows [Keep a Changelog](https://keepachangelog.com/).
 
+## 1.3.1 — unreleased
+
+### Fixed
+- **ClickHouse: a table name without its database means the database picked in the left
+  panel**, as on MySQL and PostgreSQL. Statements went without one, so ClickHouse looked
+  in `default` and `db.table` had to be typed. `USE db` picks a database there too.
+
+### Added
+- **Delete rows with ⌫ or the right-click menu** in the Content tab, as well as with −.
+  Both ask first, saying how many rows go.
+
 ## 1.3.0 — unreleased
 
 ### Changed

@@ -33,6 +33,7 @@ nonisolated enum Shortcuts {
         .init(keys: "⌃⌘R", action: "Refresh the tables"),
         .init(keys: "⌘J", action: "Jump to a page, or set the rows a page shows (Content)"),
         .init(keys: "⌘D", action: "Duplicate the selected row (Content)"),
+        .init(keys: "⌫", action: "Delete the selected rows, asked first (Content)"),
         .init(keys: "⌘,", action: "Settings"),
         .init(keys: "⌘?", action: "SequelBridge Help: the guide"),
         .init(keys: "Click a table", action: "Open it"),
