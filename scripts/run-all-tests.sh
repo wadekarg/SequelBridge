@@ -267,6 +267,11 @@ export_db_env() {
 
 run_tests() {
   local xcflags=(-scheme SequelBridge -configuration "$CONFIG" -destination "$DESTINATION" -parallel-testing-enabled NO)
+  # The tests `@testable import` the app, which a Release build only allows with
+  # testability on (Xcode 26 refuses the module outright: "unable to resolve Swift module
+  # dependency to a compatible module"). Only here; the shipped builds come from
+  # build-release.sh and build-appstore.sh, which never see this flag.
+  [ "$CONFIG" = Release ] && xcflags+=(ENABLE_TESTABILITY=YES)
   local f; for f in $ONLY; do xcflags+=(-only-testing:"$f"); done
   if [ -z "$ONLY" ]; then
     say "Release feed (the update feed and Homebrew cask a release writes)"
