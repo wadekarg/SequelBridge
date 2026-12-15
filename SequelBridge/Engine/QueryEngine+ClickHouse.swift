@@ -285,12 +285,30 @@ extension QueryEngine {
         return r.rows.compactMap(\.first)
     }
 
+    /// The database the server runs unqualified names in (`default`, or the user's
+    /// default_database); the left panel starts there when the connection saved none.
+    func clickhouseCurrentDatabase(alias: String) async throws -> String {
+        let r = try await clickhouseClient(for: alias).query("SELECT currentDatabase()")
+        return r.rows.first?.first ?? ""
+    }
+
+    /// Throws for a database that doesn't exist — the listing proves a pick (a `USE`, which
+    /// ClickHouse never sees) can be used; an empty list would let the pick stand and send
+    /// every later statement to a database the server refuses.
     func fetchTablesClickHouse(alias: String, database: String) async throws -> [TableInfo] {
         let db = SQLBuilder.literal(database)
         let r = try await clickhouseClient(for: alias).query("""
-            SELECT name, if(engine LIKE '%View', 'VIEW', 'BASE TABLE') AS kind
-            FROM system.tables WHERE database = \(db) ORDER BY name
+            SELECT name, kind FROM (
+                SELECT name, if(engine LIKE '%View', 'VIEW', 'BASE TABLE') AS kind
+                FROM system.tables WHERE database = \(db)
+                UNION ALL
+                SELECT '' AS name, 'MISSING' AS kind
+                WHERE (SELECT count() FROM system.databases WHERE name = \(db)) = 0
+            ) ORDER BY name
             """)
+        if r.rows.first == ["", "MISSING"] {
+            throw SequelBridgeError.attachFailed("Database \(database) does not exist")
+        }
         return r.rows.compactMap { row in
             guard let name = row.first else { return nil }
             return TableInfo(id: "\(alias).\(name)", name: name,

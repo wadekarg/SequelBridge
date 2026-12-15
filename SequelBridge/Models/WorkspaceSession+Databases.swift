@@ -14,9 +14,16 @@ extension WorkspaceSession {
         do {
             let dbs = try await manager.queryEngine.fetchDatabases(alias: conn.alias)
             availableDatabases[conn.alias] = dbs
-            // PostgreSQL's picker lists schemas; its own default is public.
-            let picked = selectedDatabase[conn.alias] ?? dbs.first(where: { $0 == conn.database })
-                ?? (conn.engine == .postgres ? dbs.first(where: { $0 == "public" }) : nil) ?? dbs.first ?? ""
+            // PostgreSQL's picker lists schemas; its own default is public. ClickHouse runs
+            // unqualified names in its current database, so a connection saved without one
+            // starts there, not on whichever database sorts first.
+            var pick = selectedDatabase[conn.alias] ?? dbs.first(where: { $0 == conn.database })
+            if pick == nil, conn.engine == .postgres { pick = dbs.first(where: { $0 == "public" }) }
+            if pick == nil, conn.engine == .clickhouse,
+               let current = try? await manager.queryEngine.clickhouseCurrentDatabase(alias: conn.alias), dbs.contains(current) {
+                pick = current
+            }
+            let picked = pick ?? dbs.first ?? ""
             await showDatabase(picked, for: conn, manager: manager)
         } catch { availableDatabases[conn.alias] = [] }
     }

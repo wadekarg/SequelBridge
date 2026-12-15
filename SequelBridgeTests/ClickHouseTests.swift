@@ -191,6 +191,56 @@ struct ClickHouseTests {
 
         try await engine.executeDDL(alias: "ch9", sql: "DROP DATABASE sb_used")
     }
+
+    /// A connection saved without a database starts on the server's own current database
+    /// (`default`, or the user's default_database), not on whichever sorts first: the Query
+    /// tab's unqualified names now mean the picked database, so the pick must be the one
+    /// those queries always ran in.
+    @Test("no saved database: the pick starts on the server's current database")
+    func noSavedDatabaseStartsOnServerDefault() async throws {
+        let (manager, conn, session) = try await connectFixture(alias: "ch10", database: "")
+        let engine = manager.queryEngine
+        try await engine.executeDDL(alias: "ch10", sql: "CREATE DATABASE IF NOT EXISTS aa_sorts_first")
+        await session.loadDatabases(for: conn, manager: manager)
+        #expect(session.availableDatabases["ch10"]?.first == "aa_sorts_first")
+        #expect(session.selectedDatabase["ch10"] == "default")
+        try await engine.executeDDL(alias: "ch10", sql: "DROP DATABASE aa_sorts_first")
+    }
+
+    /// `USE` isn't sent to ClickHouse, so a mistyped name must fail at the table listing,
+    /// or every later statement would go to a database that doesn't exist.
+    @Test("USE of a database that doesn't exist keeps the pick where it was")
+    func useOfMissingDatabaseIsRefused() async throws {
+        let (manager, conn, session) = try await connectFixture(alias: "ch11", database: "default")
+        await session.loadDatabases(for: conn, manager: manager)
+        #expect(session.selectedDatabase["ch11"] == "default")
+        await #expect(throws: (any Error).self) {
+            try await manager.queryEngine.fetchTables(alias: "ch11", database: "sb_no_such_database")
+        }
+        await session.followRun("USE sb_no_such_database", on: conn, manager: manager)
+        #expect(session.selectedDatabase["ch11"] == "default")
+        #expect(session.tableListError["ch11"]?.database == "sb_no_such_database")
+    }
+
+    /// A connected ConnectionManager + WorkspaceSession from a fixture file, like the app's.
+    private func connectFixture(alias: String, database: String) async throws -> (ConnectionManager, Connection, WorkspaceSession) {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("sb-ch-\(alias)-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let fixture = dir.appendingPathComponent("connections.json")
+        let entry: [String: Any] = [
+            "id": UUID().uuidString, "name": alias, "alias": alias, "connectionType": "TCP/IP",
+            "color": "#3A9AA8", "host": CHEnv.host, "port": CHEnv.port,
+            "username": CHEnv.user, "password": CHEnv.pass, "database": database,
+            "engine": "clickhouse", "folder": "", "readOnly": false,
+        ]
+        try JSONSerialization.data(withJSONObject: [entry]).write(to: fixture)
+        let manager = try ConnectionManager(arguments: ["-SBConnectionsFile", fixture.path])
+        let conn = try #require(manager.saved.first)
+        try await manager.connect([conn])
+        let session = WorkspaceSession(connections: [conn], arguments: ["-SBSupportDir", dir.path])
+        session.activeConnectionAlias = conn.alias
+        return (manager, conn, session)
+    }
 }
 
 @MainActor
