@@ -251,7 +251,7 @@ struct ContentPanel: View {
             .buttonStyle(.bordered)
             .controlSize(.small)
             .disabled(selectedRowIndices.isEmpty || !rowsDeletable)
-            .help(conn.readOnly ? "Read-only connection" : (pkColumns.isEmpty ? "Need primary key to delete rows" : "Delete selected row(s) (⌫)"))
+            .help(conn.readOnly ? "Read-only connection" : (conn.engine.isNative ? "ClickHouse rows are deleted with ALTER TABLE … DELETE in the Query tab" : (pkColumns.isEmpty ? "Need primary key to delete rows" : "Delete selected row(s) (⌫)")))
             .accessibilityIdentifier("content.deleteRows")
 
             // Duplicate the selected row (⌘D), as in Sequel Ace: the copy opens in the row

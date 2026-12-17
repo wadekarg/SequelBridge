@@ -7,7 +7,9 @@ Notable changes, newest first. The format follows [Keep a Changelog](https://kee
 ### Fixed
 - **ClickHouse: a table name without its database means the database picked in the left
   panel**, as on MySQL and PostgreSQL. Statements went without one, so ClickHouse looked
-  in `default` and `db.table` had to be typed. `USE db` picks a database there too.
+  in `default` and `db.table` had to be typed. `USE db` picks a database there too; a
+  database that doesn't exist is refused, as on MySQL. A connection saved without a
+  database starts on the server's current one (`default`), not on the first by name.
 
 ### Added
 - **Delete rows with ⌫ or the right-click menu** in the Content tab, as well as with −.
