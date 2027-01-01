@@ -38,7 +38,8 @@ Screenshots come from a demo instance on synthetic data.
 
 Row editing needs a primary key on the table; a query result is edited when it is one
 table's rows with that key in it. A typed `EXPLAIN QUERY PLAN` on a SQLite file runs in
-SQLite and shows its plan.
+SQLite and shows its plan. The App Store version has no socket connections and no
+ssh-agent: see [The App Store version](#the-app-store-version).
 
 ## Connecting
 
@@ -83,6 +84,27 @@ read-only (ClickHouse's `readonly=2`), so even a stored function a `SELECT` call
 write. A typed statement that writes to it is refused; one for a writable connection
 open beside it runs, and a statement across servers that writes into it is refused by
 DuckDB. Use it for production servers.
+
+## The App Store version
+
+The version from the [Mac App Store](https://apps.apple.com/app/sequelbridge/id6827186072)
+is the same app in macOS's App Sandbox, which lets it
+reach only what you pick in an open panel. It asks for your `~/.ssh` folder at the first
+SSH connection (ssh reads its config, keys and known_hosts there; on a Mac where ssh has
+never run there is none, and ssh keeps the servers it meets in a folder of the app's own),
+and for a SQLite file's folder when you choose the file (SQLite writes its journal beside
+it). A key kept outside
+`~/.ssh` is asked for when you connect, or picked with **Choose…** beside the SSH Key field.
+macOS keeps each grant, so the app asks once, and again only if the folder is moved or
+renamed.
+
+| | From the website or Homebrew | From the Mac App Store |
+|---|---|---|
+| TCP/IP | ✓ | ✓ |
+| SSH tunnel | key files, ssh-agent, passwords, passphrases, one-time codes | key files, passwords, passphrases, one-time codes; no ssh-agent |
+| Local socket | ✓ | none: connect over TCP/IP to 127.0.0.1 |
+| SQLite file | any path | in a folder granted once |
+| Updates | the app checks and installs them (**SequelBridge → Check for Updates…**) | the App Store |
 
 ## Finding your way around
 
@@ -144,8 +166,10 @@ the server refuses the value, the old one comes back and the server's message is
 with **Edit Again** to fix the value or **Discard**. **Set to NULL** is on the cell's
 right-click menu. A cell that can't be edited says why instead: the connection is
 read-only, the table has no primary key, or it is ClickHouse, where a row write is an
-asynchronous table mutation. Rows can also be inserted and deleted, on the same terms;
-deleting asks first, saying how many rows go.
+asynchronous table mutation. Rows can also be inserted and deleted, on the same terms:
+select them (⌘-click, ⇧-click) and press ⌫, click **−** under the grid, or right-click
+and choose **Delete Row** (**Delete 3 Rows** with three selected). Deleting asks first,
+saying how many rows go.
 ⌘D duplicates the selected row: the copy opens in the row sheet without what the server
 fills in itself (an auto-increment key), and each empty field says what it will get (a
 default, NULL, the server's own number) or that it is required.
@@ -281,12 +305,14 @@ writes the log as a `.sql` file; **Clear** empties it.
 **Appearance** sets a light, dark or system theme. **Editor** sets the font size, tab
 width and whether Tab completes a word (off, it indents). **Connections** lists the saved
 connections with Edit and Delete, which asks first, since the saved password goes too.
-**Updates** turns the daily check for a new version on or off and checks now, as
+**Updates** (not in the App Store version, which the App Store updates) turns the daily
+check for a new version on or off and checks now, as
 **SequelBridge → Check for Updates…** does; a new version is offered with its notes and
 installed only when it is signed with the project's key. The **Help** menu opens the
 guide (⌘?), how queries run, the release notes, GitHub's form to report an issue, the
-website and the source, each in your browser; the About window links the website and
-GitHub. **Shortcuts** lists every key the app binds (**Help → Keyboard Shortcuts** opens
+website and the source, each in your browser, and **Acknowledgements**, the licenses of
+the code built into the app; the About window links the website and GitHub.
+**Shortcuts** lists every key the app binds (**Help → Keyboard Shortcuts** opens
 it):
 
 | Keys | Action |
@@ -311,6 +337,7 @@ it):
 | ⌃⌘R | Refresh the tables |
 | ⌘J | Jump to a page, or set the rows a page shows (Content) |
 | ⌘D | Duplicate the selected row (Content) |
+| ⌫ | Delete the selected rows, asked first (Content) |
 | ⌘, | Settings |
 | ⌘? | SequelBridge Help: the guide |
 | Click a table | Open it |

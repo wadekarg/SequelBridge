@@ -14,9 +14,16 @@ extension WorkspaceSession {
         do {
             let dbs = try await manager.queryEngine.fetchDatabases(alias: conn.alias)
             availableDatabases[conn.alias] = dbs
-            // PostgreSQL's picker lists schemas; its own default is public.
-            let picked = selectedDatabase[conn.alias] ?? dbs.first(where: { $0 == conn.database })
-                ?? (conn.engine == .postgres ? dbs.first(where: { $0 == "public" }) : nil) ?? dbs.first ?? ""
+            // PostgreSQL's picker lists schemas; its own default is public. ClickHouse runs
+            // unqualified names in its current database, so a connection saved without one
+            // starts there, not on whichever database sorts first.
+            var pick = selectedDatabase[conn.alias] ?? dbs.first(where: { $0 == conn.database })
+            if pick == nil, conn.engine == .postgres { pick = dbs.first(where: { $0 == "public" }) }
+            if pick == nil, conn.engine == .clickhouse,
+               let current = try? await manager.queryEngine.clickhouseCurrentDatabase(alias: conn.alias), dbs.contains(current) {
+                pick = current
+            }
+            let picked = pick ?? dbs.first ?? ""
             await showDatabase(picked, for: conn, manager: manager)
         } catch { availableDatabases[conn.alias] = [] }
     }
@@ -57,9 +64,9 @@ extension WorkspaceSession {
         let alias = conn.alias
         let current = selectedDatabase[alias]
         let outcome = QueryEffects.afterRun(sql, database: current)
-        // MySQL switches database with USE, PostgreSQL schema with SET search_path; other
-        // engines only re-read their lists.
-        if conn.engine == .mysql || conn.engine == .postgres, outcome.database != current {
+        // MySQL and ClickHouse switch database with USE, PostgreSQL schema with SET
+        // search_path; other engines only re-read their lists.
+        if conn.engine == .mysql || conn.engine == .postgres || conn.engine == .clickhouse, outcome.database != current {
             let dbs = availableDatabases[alias] ?? []
             if let db = outcome.database {
                 if !dbs.contains(db) { availableDatabases[alias] = (dbs + [db]).sorted() }   // so the picker can show it

@@ -28,14 +28,15 @@ enum QueryRoute: Equatable {
     case refused(String)
     /// A typed EXPLAIN on MySQL or PostgreSQL: the Explain button's path, for the statement after it.
     case explain(String)
-    /// `USE db` on MySQL: the same switch as picking `db` in the left panel.
+    /// `USE db` on MySQL and ClickHouse: the same switch as picking `db` in the left panel.
     case use(alias: String, database: String)
     /// A statement that returns no rows, on the server as typed (MySQL, PostgreSQL).
     case asTyped(alias: String, serverSQL: String)
     /// A statement the passthrough can't run, on the app's own client for the server.
     case native(alias: String, serverSQL: String, database: String)
-    /// ClickHouse, on its HTTP client.
-    case clickhouse(alias: String, sql: String)
+    /// ClickHouse, on its HTTP client, sent with the database unqualified names mean there
+    /// (empty: the server's own default).
+    case clickhouse(alias: String, sql: String, database: String)
     /// A read on one MySQL or PostgreSQL server, pushed to it whole.
     case passthrough(alias: String, serverSQL: String)
     /// Through DuckDB's catalog, after `USE alias.database` when `context` is set.
@@ -51,7 +52,9 @@ enum QueryRoute: Equatable {
         let target = SQLBuilder.soleTarget(of: sql, connections: connections, active: active)
         // USE on MySQL, SET search_path TO x on PostgreSQL: the same as picking it in the left
         // panel. Before the read-only check: they move the session, they write nothing.
-        if let db = QueryEffects.soleUse(sql), let target, target.engine == .mysql || target.engine == .postgres {
+        // On ClickHouse, whose HTTP requests share nothing, USE lasted only its own request.
+        if let db = QueryEffects.soleUse(sql), let target,
+           target.engine == .mysql || target.engine == .postgres || target.engine == .clickhouse {
             return .use(alias: target.alias, database: db)
         }
         // Safe mode: a write to a read-only connection is refused before any path runs it
@@ -137,7 +140,10 @@ enum QueryRoute: Equatable {
             // One connection, or a statement naming no server: the connection picked at the
             // top of the left panel.
             guard let conn = target else { return .scanner(sql: sql, context: nil) }
-            if conn.engine == .clickhouse { return .clickhouse(alias: conn.alias, sql: sql) }
+            if conn.engine == .clickhouse {
+                return .clickhouse(alias: conn.alias, sql: sql,
+                                   database: catalogDatabase(conn.alias, connections: connections, facts: facts))
+            }
             if let route = sqlite(conn) ?? native(conn) ?? passthrough(conn) ?? postgresWrite(conn) { return route }
             // A setting inside a transaction begun in the Query tab, on PostgreSQL: SET LOCAL
             // (SET CONSTRAINTS, SET TRANSACTION) ends with the transaction, so it runs in it;
@@ -167,8 +173,9 @@ enum QueryRoute: Equatable {
             let conn = named[0]
             if conn.engine == .clickhouse {
                 // Outside DuckDB's catalog: the alias becomes the database the panel picked.
+                let database = catalogDatabase(conn.alias, connections: connections, facts: facts)
                 return .clickhouse(alias: conn.alias, sql: SQLBuilder.clickhouseSoleServerSQL(
-                    sql, alias: conn.alias, database: catalogDatabase(conn.alias, connections: connections, facts: facts)))
+                    sql, alias: conn.alias, database: database), database: database)
             }
             if let route = sqlite(conn) ?? native(conn) ?? passthrough(conn) ?? postgresWrite(conn) { return route }
             // A write naming only this server runs on it as typed, as with one connection

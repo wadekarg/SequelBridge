@@ -12,12 +12,12 @@ has it, and the test that proves it. A feature without a test doesn't count as d
 | Sequel Ace | SequelBridge | Tested by |
 |---|---|---|
 | ● TCP/IP connection | ✓ | `MySQLIntegrationTests`, `ConnectionTypeTests` |
-| Socket connection | ✓ | `ConnectionTypeTests` |
+| Socket connection | ◐ the website and Homebrew build; the App Store version has none (connect over TCP/IP to 127.0.0.1) | `ConnectionTypeTests`, `SocketSandboxTests` |
 | ● SSH tunnel with a key file | ✓ also old `ssh-rsa`-only servers | `SSHTunnelTests` |
 | SSH tunnel with a password | ✓ asked in a dialog, can be saved in Keychain | `SSHTunnelTests.passwordLogin` |
 | SSH key with a passphrase | ✓ asked in a dialog, can be saved in Keychain | `SSHTunnelTests.passphraseLogin` |
 | SSH one-time code (RSA token, authenticator) | ✓ asked in a dialog, never saved | `SSHTunnelTests.oneTimeCodeLogin` |
-| SSH key held by ssh-agent, no key file | ✓ | `SSHTunnelTests.agentLogin` |
+| SSH key held by ssh-agent, no key file | ◐ the website and Homebrew build; the App Store version uses key files | `SSHTunnelTests.agentLogin`, `SSHSandboxTests` |
 | SSH server met for the first time | ✓ shows its key's fingerprint and asks to trust it | `SSHTunnelTests.newServerTrusted`, `SSHHostKeyUITests` |
 | SSH server whose key changed | ✓ says so; forgets the old key once you confirm the new one | `SSHTunnelTests.changedKey`, `SSHHostKeyUITests` |
 | Require SSL | ✓ | `SSLConnectionTests` |
@@ -97,7 +97,7 @@ has it, and the test that proves it. A feature without a test doesn't count as d
 | ● Set a cell to NULL | ✓ right-click; stores NULL, not an empty string | `ContentBrowseTests`, `MySQLWorkflowUITests` |
 | ● Add a row | ✓ | `PanelWritePathTests` |
 | Duplicate a row | ✓ ⌘D: the copy opens in the row sheet, its auto-increment key left to the server | `ContentPagingTests`, `MySQLWorkflowUITests` |
-| ● Delete rows | ✓ | `PanelWritePathTests` |
+| ● Delete rows | ✓ ⌫, the right-click menu's **Delete Row**, or −; each asks first | `PanelWritePathTests`, `RowDeletionTests`, `MySQLActionsUITests` |
 | ● Copy rows, or rows with column names | ✓ tab-separated, a NULL as an empty value | `RowCopyTests` |
 | Copy rows as SQL `INSERT` | ✓ a text value that reads NULL stays text (fixed) | `InsertStatementTests` |
 | Follow a foreign key to the row it points at | ✓ a key cell's right-click menu: Go to customers where id = 2, which opens with that filter; keys of several columns too | `ForeignKeyFollowTests`, `MySQLWorkflowUITests` |

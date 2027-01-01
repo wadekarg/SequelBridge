@@ -57,9 +57,10 @@ app tells you exactly what it sent to each server.
 | Results | `Models/QueryResult.swift`, `CellTable.swift`, `StreamBatcher.swift`, `RunClock.swift`, `ChartData.swift`, `Engine/ResultExporter.swift` | The result's columnar storage, when streamed chunks reach the screen, one clock per run, chart series, CSV/JSON/Markdown/SQL export. |
 | Views | `Views/Home/*`, `Views/Workspace/*`, `Views/Settings/*`, `Views/Connection/*` | Home and the connection form; the workspace: toolbar tabs (`WorkspaceView`), sidebar, the Query tab (`QueryPanelView`, which carries out each statement's route), editor, results grid and chart, and one file per panel; Settings; the SSH login dialog. |
 | Stores | `Utilities/HistoryStore.swift`, `SavedQueryStore.swift`, `CSVParser.swift`, `ConsoleExporter.swift` | Statement history (`history.jsonl`, append-only, compacted at 1,000 entries), saved queries (`saved_queries.json`), an RFC 4180 CSV reader, the console's `.sql` export. |
-| Scripts | `scripts/` | `fetch-duckdb.sh` (the static libraries), `run-all-tests.sh` (containers, fixtures, the whole matrix), `seed-demo.sh` and `capture-screenshots.sh` (the demo data and the guide's images), `check-docs.sh`, `build-release.sh` (the notarized DMG, `appcast.xml` and the Homebrew cask). |
-| Vendored DuckDB | `vendor/DuckDB/` | The Swift wrapper with three local patches; the libraries themselves are fetched, not committed. |
-| Updates | `Utilities/AppUpdater.swift`, `vendor/Sparkle/` | Sparkle 2.10, vendored: the daily check for a new version (asked first), **SequelBridge → Check for Updates…** and Settings → Updates; the feed is `appcast.xml` on the latest GitHub release. |
+| Scripts | `scripts/` | `fetch-duckdb.sh` (DuckDB with its scanners built in, as static libraries), `build-duckdb.sh` and `package-duckdb.sh` (that package, built from source), `run-all-tests.sh` (containers, fixtures, the whole matrix), `seed-demo.sh` and `capture-screenshots.sh` (the demo data and the guide's images), `check-docs.sh`, `acknowledgements.py` (the licenses Help → Acknowledgements shows), `build-release.sh` (the notarized DMG, `appcast.xml` and the Homebrew cask), `build-appstore.sh` and `appstore-screenshots.sh` (the App Store package and screenshots), `test-appstore-build.sh` and `check-appstore-sandbox.sh` (the App Store build checked, and run in its sandbox), `project-version.sh` (the one version every target carries). |
+| Vendored DuckDB | `vendor/DuckDB/` | The Swift wrapper with four local patches, and the recipe that builds DuckDB with its scanners (`recipe/`); the libraries themselves are fetched, not committed. |
+| Updates | `Utilities/AppUpdater.swift`, `vendor/Sparkle/` | Sparkle 2.10, vendored: the daily check for a new version (asked first), **SequelBridge → Check for Updates…** and Settings → Updates; the feed is `appcast.xml` on the latest GitHub release. The DMG build only: the App Store updates its own. |
+| The App Store build | `Utilities/Distribution.swift`, `Grants.swift`, `Paths.swift`, `SandboxCheck.swift`, `sb-askpass` | Which build this is and what it offers, what the user granted the sandbox (security-scoped bookmarks), `~` as the user's home, the sandbox self-check; the askpass helper both builds ship. See [Two builds](#two-builds). |
 
 ## A connection's life
 
@@ -68,12 +69,9 @@ app tells you exactly what it sent to each server.
    password: a fixture's inline password if the app was launched on one, else the
    Keychain item for that connection id, else an empty string for a SQLite file.
 2. `QueryEngine.attach` does the engine-specific work:
-   - **MySQL / MariaDB, PostgreSQL.** The scanner extension is loaded once per launch
-     (`ensureExtensionLoaded`): if it is not in
-     `~/Library/Caches/SequelBridge/duckdb/v1.5.6/<platform>/` (`osx_arm64`, or
-     `osx_amd64` on Intel and under Rosetta), it is downloaded from
-     `extensions.duckdb.org` for the CPU the app runs on, ad-hoc signed on Apple
-     Silicon, then `LOAD`ed. A DSN is built for TCP/IP, a local
+   - **MySQL / MariaDB, PostgreSQL.** The scanner extension is built into the app and
+     loaded when DuckDB starts (`ensureExtensionLoaded` checks, and `LOAD`s it if it
+     isn't). A DSN is built for TCP/IP, a local
      socket, or SSH. A MySQL socket is the DSN's `socket=` file; a PostgreSQL socket
      becomes libpq's `host=<directory> port=<n>`, taken from the directory or from the
      `.s.PGSQL.<n>` file the user gave. For SSH, `startTunnel` opens an `SSHTunnel`
@@ -110,7 +108,11 @@ app tells you exactly what it sent to each server.
    leaves the attachment as it is: a read in `public` goes through `postgres_query`, and
    one in another schema to the native client with that schema first on its
    `search_path`, or, inside a transaction begun in the Query tab, through
-   `postgres_query` with the schema first on the transaction's `search_path`.
+   `postgres_query` with the schema first on the transaction's `search_path`. On
+   ClickHouse the pick is sent with every statement as the HTTP `database` parameter,
+   so an unqualified name resolves there too; a connection saved without a database
+   starts on the server's own current one (`currentDatabase()`), and a pick, or a `USE`,
+   of a database that doesn't exist is refused and the pick stays where it was.
 4. Disconnecting detaches the catalog, drops the connection's metadata cache, and stops
    its tunnel.
 
@@ -131,8 +133,8 @@ table, a transaction: `QueryEffects.needsOneSession`) runs whole on one connecti
 server's native client, or in one run of `sqlite3` (`QueryRoute.sessionScript`).
 Otherwise each statement runs in turn, and the first that fails stops the run. For each:
 
-1. `USE db` on MySQL, or `SET search_path TO x` on PostgreSQL, is the same switch as
-   picking that database or schema in the left panel.
+1. `USE db` on MySQL or ClickHouse, or `SET search_path TO x` on PostgreSQL, is the
+   same switch as picking that database or schema in the left panel.
 2. If it writes (`SQLBuilder.isReadOnly` says no) and the server it runs on (the one it
    names, else the one picked in the left panel) is read-only, it is refused with that
    connection's name; a writable connection open beside it is unaffected. MySQL's
@@ -154,7 +156,7 @@ Otherwise each statement runs in turn, and the first that fails stops the run. F
 | any other MySQL statement that returns no rows | as typed | `CALL mysql_execute('alias', '…')` in a DuckDB transaction of its own, then `SELECT ROW_COUNT()` |
 | a statement for one MySQL or PostgreSQL server inside a `BEGIN` typed in the Query tab | that transaction | DuckDB's: a read through the passthrough in any schema, any other MySQL statement and a PostgreSQL write or `SET LOCAL` through `mysql_execute` or `postgres_execute`; on PostgreSQL the schema picked goes first on the transaction's `search_path` (`transactionSearchPath`). `SHOW` and `EXPLAIN` still run on the native client, outside it |
 | `BEGIN`, `COMMIT`, `ROLLBACK`, and anything else on one server | DuckDB | DuckDB's catalog, after `USE "alias"."database"` |
-| names one ClickHouse server | native | the statement on ClickHouse over HTTP, with `alias.table` turned into `database.table` |
+| names one ClickHouse server, or none with ClickHouse picked | native | the statement on ClickHouse over HTTP, sent with the database picked (its `database` setting) so unqualified names mean a table there, and with `alias.table` turned into `database.table` |
 | names only a SQLite file | SQLite | a read through DuckDB's `sqlite_query`, run again in macOS's `sqlite3` (`SQLiteTool`) when the scanner's older SQLite can't; anything else in `sqlite3`; inside a `BEGIN` typed in the Query tab, DuckDB's catalog, in that transaction |
 | `… WHERE x IN (SELECT … FROM other.table)` across two servers | semi-join | the subquery on its server first, its values inlined (up to 10,000), then the outer statement on its own server |
 | two tables on one key, inner join, in `JOIN … ON` or comma form | streaming cross-server join | the steps traced below |
@@ -478,29 +480,48 @@ column to the table's columns before anything is written.
 | Statement history | `history.jsonl` beside the connections, append-only, compacted to the newest 1,000 |
 | Saved queries | `saved_queries.json` beside the connections |
 | Settings | UserDefaults: theme, editor font size, tab width, auto-complete, Content's rows per page, whether the conventions note is expanded, and Sparkle's own (whether to check for updates, when it last did) |
-| Scanner extensions | `~/Library/Caches/SequelBridge/duckdb/<version>/<platform>/`, a folder per CPU (`osx_arm64`, `osx_amd64`) |
 | SSH host keys | `~/.ssh/known_hosts`, shared with Terminal: ssh adds a server you trust there; forgetting a changed server's old key runs `ssh-keygen -R`, which keeps the old file as `known_hosts.old` |
 
 Launch arguments change this for a demo or screenshot instance: `-SBConnectionsFile
 <path>` reads a fixture connection list with inline passwords and never writes it
 back; `-SBSupportDir <dir>` moves the three files above into that folder.
 
+The App Store build keeps the same files in its sandbox container
+(`~/Library/Containers/gwadekar.SequelBridge/Data/Library/Application Support/SequelBridge/`),
+its settings there too, with the bookmarks of what the user granted (`SBGrants`); its ssh
+reads and writes the `~/.ssh` the user granted.
+
 ## The DuckDB the app ships
 
-DuckDB 1.5.6 is linked statically from prebuilt universal libraries fetched by
-`scripts/fetch-duckdb.sh`, behind the thin Swift wrapper vendored in `vendor/DuckDB`.
-Three local patches, each marked in the source and listed in that folder's README:
+DuckDB 1.5.6 is linked statically, with its MySQL, PostgreSQL and SQLite scanner
+extensions built in, behind the thin Swift wrapper vendored in `vendor/DuckDB`.
+DuckDB's own prebuilt libraries leave the scanners out, to be downloaded at run time, so
+`scripts/build-duckdb.sh` builds DuckDB from source for each CPU, at pinned versions
+(DuckDB's tag, the scanners' commits DuckDB 1.5.6 names, vcpkg's tag), with the
+scanners and their libraries: MariaDB Connector/C, libpq, OpenSSL, curl, zlib and LZ4,
+all static. `scripts/package-duckdb.sh` combines both CPUs into one zip, published as a
+release of [sequelbridge-duckdb](https://github.com/wadekarg/sequelbridge-duckdb), and
+`scripts/fetch-duckdb.sh` installs it, checked against the SHA-256 it pins. The recipe's
+patches, vcpkg triplets and extension list are in `vendor/DuckDB/recipe/`.
+
+The scanners load when DuckDB starts. DuckDB installs nothing on its own
+(`autoinstall_known_extensions` off, its extension folder the app's own) and loads no
+unsigned extension, and the app
+keeps the hardened runtime's library validation. **Help → Acknowledgements** shows the
+licenses of all this code (`Acknowledgements.txt`, written by `scripts/acknowledgements.py`
+from the package's license files).
+
+The wrapper carries four local patches, each marked in the source and listed in that
+folder's README:
 
 - a streaming result type over `duckdb_fetch_chunk`, so a large result is never
   materialized inside DuckDB;
 - bulk column readers that walk each data chunk once, where the stock per-cell access
   allocated three objects per cell;
 - a chunk index for the result set, where the stock lookup walked every chunk from the
-  first on each access (quadratic in rows).
-
-The scanner extensions are loadable modules downloaded once per DuckDB version and CPU from
-`extensions.duckdb.org`, ad-hoc signed on Apple Silicon so the system will load them,
-and loaded with `allow_unsigned_extensions`.
+  first on each access (quadratic in rows);
+- a failed statement throws DuckDB's own message, where the stock `execute` dropped it
+  (a failed `ATTACH` said only "Connection query failed").
 
 ## Security model
 
@@ -528,10 +549,13 @@ and loaded with `allow_unsigned_extensions`.
   writes into it is refused by DuckDB, which attached it `READ_ONLY`.
 - A demo or screenshot instance never shows or touches the owner's connections,
   Keychain items or history.
-- Besides your servers, the app reaches only extensions.duckdb.org, for a scanner
-  extension it doesn't have yet, and, when you allow it, the project's GitHub releases,
-  for the update feed (`appcast.xml`) and an update you choose to install. Neither
-  carries anything about you or your databases.
+- Besides your servers, the app reaches only, when you allow it, the project's GitHub
+  releases, for the update feed (`appcast.xml`) and an update you choose to install,
+  which carry nothing about you or your databases.
+- No code is downloaded on the app's own: the scanners are built in and signed with the
+  app. DuckDB's automatic extension installs are off and unsigned extensions refused, and
+  library validation lets macOS load only code signed by Apple or with the app's own team
+  ID.
 
 ## Known limits
 
@@ -558,17 +582,55 @@ compares its rows, row for row, with the plain plan's. A reduction may make a qu
 faster; it may never change the answer. The streaming tests assert that first rows
 arrive well before a transfer ends. [TESTING.md](../TESTING.md) lists every suite.
 
+## Two builds
+
+One source tree builds two apps. The `SequelBridge` target is the DMG and Homebrew build,
+with Sparkle. `SequelBridgeAppStore` compiles the same files (the project's folders are
+synchronized groups, so a new file joins both) with `APP_STORE` set, in the App Sandbox
+and without Sparkle, under the same bundle id and product name; its entitlements are
+`SequelBridge/SequelBridge-AppStore.entitlements` and its Info.plist
+`SequelBridge-AppStore-Info.plist`. What differs at run time asks `Distribution.current`
+(`.direct` or `.appStore`): whether the form offers a socket, what it says about ssh-agent,
+whether a path needs a grant.
+
+In the sandbox the app reaches only what the user granted. `Grants` keeps each folder or
+file picked in an open panel as a security-scoped bookmark, starts its access when a path
+under it is needed, and forgets one whose bookmark no longer leads to the path it was
+given for (moved, renamed, deleted), so the app asks again. Paths are matched as the file
+system names them, links resolved (`Grants.canonical`), so a symlinked `~/.ssh` is its
+target. The sandbox lets a path's existence and links through without a grant, so a key
+or SQLite file that isn't there says so before anything is asked for. The engine knows none of
+this: the App Store build sets the first three hooks below at launch
+(`SequelBridgeApp.init`), which the DMG build leaves unset, and the fourth follows
+`Distribution.current`.
+
+| Hook | In the App Store build |
+|---|---|
+| `SSHTunnel.sshFolderGrant` | `~/.ssh` itself, granted (a grant of a folder holding it counts) or asked for, or, on a Mac without one, a folder of the app's own: ssh runs with `-F <folder>/config` (or `/dev/null`), `UserKnownHostsFile=<folder>/known_hosts` and `IdentityAgent=none`, as ssh-agent's socket is out of the sandbox's reach |
+| `SSHTunnel.keyGrant` | a key file outside `~/.ssh`, granted or asked for |
+| `QueryEngine.fileGrant` | a SQLite file's folder: SQLite writes its journal beside the file, and a grant of the file alone lets only reads through |
+| `QueryEngine.socketsAllowed` | false: a socket connection is refused, saying to use TCP/IP to 127.0.0.1 (the sandbox refuses a Unix socket even in a granted folder) |
+
+`/usr/bin/ssh` and `/usr/bin/sqlite3` run as the app's children, in its sandbox and with
+its grants. The helper that answers ssh's questions, `sb-askpass`, ships in the app's
+Resources, signed with it: the sandbox won't run a file the app wrote. `~` in a typed
+path is the user's home (`Paths.realHome`, from the user database), not the container
+that `NSHomeDirectory()` and `$HOME` give in the sandbox. `scripts/check-appstore-sandbox.sh`
+runs the App Store build truly sandboxed and has it exercise its own SSH and SQLite code
+(`SandboxCheck`, launched with `-SBSandboxCheck`).
+
 ## Distribution
 
-SequelBridge ships as a signed, notarized DMG, not through the App Store. The scanner
-extensions are loadable modules DuckDB downloads at first use, and the App Store
-forbids downloaded executable code. Shipping them inside the app instead is not
-possible either: the MySQL scanner cannot be linked statically, and a loadable
-extension carries DuckDB's metadata after its Mach-O, which the strict signature
-validation of an app bundle rejects.
+SequelBridge ships two ways: a signed, notarized DMG, and the Mac App Store. With the
+drivers built in, nothing executable is downloaded, which the App Store forbids, and the
+App Store build is the sandboxed one above: ssh reads the `~/.ssh` the user granted, a
+SQLite file opens in a granted folder, and what the sandbox can't reach at all,
+ssh-agent and a server's Unix socket, isn't offered. `scripts/build-appstore.sh`
+archives it for both CPUs, exports it with Xcode's account and checks it; `--upload`
+sends it to App Store Connect. The App Store updates it.
 
-It also installs with Homebrew (`brew install --cask wadekarg/tap/sequelbridge`), and an
-installed copy updates itself with Sparkle (`AppUpdater`). `scripts/build-release.sh`
+The DMG also installs with Homebrew (`brew install --cask wadekarg/tap/sequelbridge`), and
+an installed copy updates itself with Sparkle (`AppUpdater`). `scripts/build-release.sh`
 signs the DMG with the project's EdDSA key and writes `appcast.xml`, which the GitHub
 release carries, and the cask for the tap. The app takes an update only when that
 signature matches its `SUPublicEDKey` and the new copy's code signature matches its own.

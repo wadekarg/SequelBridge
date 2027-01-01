@@ -7,7 +7,8 @@
 # JOIN reduction, the ClickHouse bridge, production schema shapes, connections
 # through SSH tunnels and Unix sockets) run against throwaway Docker containers this
 # script can provision and seed for you, plus a local Unix-socket relay it starts.
-# Every MySQL suite runs twice: against MariaDB 10.0, then against MySQL 8.4.
+# Every MySQL suite runs four times: against MariaDB 10.0, then MySQL 8.4, MariaDB 11.4
+# and MySQL 8.0.
 #
 # Usage:
 #   scripts/run-all-tests.sh                 # reuse running containers, run everything
@@ -267,10 +268,23 @@ export_db_env() {
 
 run_tests() {
   local xcflags=(-scheme SequelBridge -configuration "$CONFIG" -destination "$DESTINATION" -parallel-testing-enabled NO)
+  # The tests `@testable import` the app, which a Release build only allows with
+  # testability on (Xcode 26 refuses the module outright: "unable to resolve Swift module
+  # dependency to a compatible module"). Only here; the shipped builds come from
+  # build-release.sh and build-appstore.sh, which never see this flag.
+  [ "$CONFIG" = Release ] && xcflags+=(ENABLE_TESTABILITY=YES)
   local f; for f in $ONLY; do xcflags+=(-only-testing:"$f"); done
   if [ -z "$ONLY" ]; then
     say "Release feed (the update feed and Homebrew cask a release writes)"
     scripts/test-release-feed.sh || return 1
+    say "Acknowledgements (the licenses of the DuckDB package, as Help → Acknowledgements lists them)"
+    python3 scripts/acknowledgements.py --check || return 1
+    say "App Store build (sandboxed, no Sparkle; scripts/test-appstore-build.sh)"
+    scripts/test-appstore-build.sh || return 1
+    if [ "$MODE" != hermetic ]; then
+      say "Sandbox check (the App Store build's SSH and SQLite code, sandboxed, through sb-sshd)"
+      scripts/check-appstore-sandbox.sh || return 1
+    fi
   fi
   if [ "$NO_BUILD" = 0 ]; then
     say "Building ($CONFIG)"

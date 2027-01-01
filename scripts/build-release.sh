@@ -28,11 +28,15 @@ PROFILE="${SB_NOTARY_PROFILE:-sequelbridge-notary}"
 IDENT="${SB_SIGN_IDENTITY:-$(security find-identity -v -p codesigning | grep -m1 -o '"Developer ID Application: [^"]*"' | tr -d '"')}"
 [ -n "$IDENT" ] || { echo "No Developer ID Application identity in the keychain"; exit 1; }
 TEAM=$(echo "$IDENT" | sed -E 's/.*\(([A-Z0-9]+)\)$/\1/')
-VERSION=$(grep -m1 -o 'MARKETING_VERSION = [0-9.]*' SequelBridge.xcodeproj/project.pbxproj | awk '{print $3}')
+VERSION=$(scripts/project-version.sh)   # every target's, the App Store build's too: one version, or stop
 DMG="$WORK/SequelBridge-$VERSION.dmg"
 step() { printf '\n==> %s\n' "$*"; }
 
 [ -z "$(git status --porcelain)" ] || { echo "The working tree has changes; commit them first"; exit 1; }
+# The DuckDB package built in is the published one (Help → Acknowledgements says where its
+# source is), never a local build; and the Acknowledgements list its licenses.
+scripts/fetch-duckdb.sh --check-published
+python3 scripts/acknowledgements.py --check
 # The updater refuses an update not signed with the key whose public half the app carries.
 APP_KEY=$(/usr/libexec/PlistBuddy -c 'Print :SUPublicEDKey' SequelBridge-Info.plist)
 KEYCHAIN_KEY=$(vendor/Sparkle/bin/generate_keys -p 2>/dev/null || true)
