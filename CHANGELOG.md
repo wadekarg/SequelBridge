@@ -4,7 +4,7 @@ Notable changes, newest first. The format follows [Keep a Changelog](https://kee
 
 ## 1.3.1 — 2027-01-01
 
-The first website and Homebrew release since 1.2.4: it also brings everything in 1.3.0 below, which went only to the Mac App Store.
+The first website and Homebrew release since 1.2.4: it also brings everything in 1.3.0, which went only to the Mac App Store: the drivers built in, only signed code in the app, Help → Acknowledgements.
 
 ### Fixed
 - **ClickHouse: a table name without its database means the database picked in the left
