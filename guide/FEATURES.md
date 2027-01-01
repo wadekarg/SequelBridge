@@ -87,7 +87,8 @@ DuckDB. Use it for production servers.
 
 ## The App Store version
 
-The version from the Mac App Store is the same app in macOS's App Sandbox, which lets it
+The version from the [Mac App Store](https://apps.apple.com/app/sequelbridge/id6827186072)
+is the same app in macOS's App Sandbox, which lets it
 reach only what you pick in an open panel. It asks for your `~/.ssh` folder at the first
 SSH connection (ssh reads its config, keys and known_hosts there; on a Mac where ssh has
 never run there is none, and ssh keeps the servers it meets in a folder of the app's own),

@@ -58,7 +58,7 @@ app tells you exactly what it sent to each server.
 | Views | `Views/Home/*`, `Views/Workspace/*`, `Views/Settings/*`, `Views/Connection/*` | Home and the connection form; the workspace: toolbar tabs (`WorkspaceView`), sidebar, the Query tab (`QueryPanelView`, which carries out each statement's route), editor, results grid and chart, and one file per panel; Settings; the SSH login dialog. |
 | Stores | `Utilities/HistoryStore.swift`, `SavedQueryStore.swift`, `CSVParser.swift`, `ConsoleExporter.swift` | Statement history (`history.jsonl`, append-only, compacted at 1,000 entries), saved queries (`saved_queries.json`), an RFC 4180 CSV reader, the console's `.sql` export. |
 | Scripts | `scripts/` | `fetch-duckdb.sh` (DuckDB with its scanners built in, as static libraries), `build-duckdb.sh` and `package-duckdb.sh` (that package, built from source), `run-all-tests.sh` (containers, fixtures, the whole matrix), `seed-demo.sh` and `capture-screenshots.sh` (the demo data and the guide's images), `check-docs.sh`, `acknowledgements.py` (the licenses Help → Acknowledgements shows), `build-release.sh` (the notarized DMG, `appcast.xml` and the Homebrew cask), `build-appstore.sh` and `appstore-screenshots.sh` (the App Store package and screenshots), `test-appstore-build.sh` and `check-appstore-sandbox.sh` (the App Store build checked, and run in its sandbox), `project-version.sh` (the one version every target carries). |
-| Vendored DuckDB | `vendor/DuckDB/` | The Swift wrapper with three local patches, and the recipe that builds DuckDB with its scanners (`recipe/`); the libraries themselves are fetched, not committed. |
+| Vendored DuckDB | `vendor/DuckDB/` | The Swift wrapper with four local patches, and the recipe that builds DuckDB with its scanners (`recipe/`); the libraries themselves are fetched, not committed. |
 | Updates | `Utilities/AppUpdater.swift`, `vendor/Sparkle/` | Sparkle 2.10, vendored: the daily check for a new version (asked first), **SequelBridge → Check for Updates…** and Settings → Updates; the feed is `appcast.xml` on the latest GitHub release. The DMG build only: the App Store updates its own. |
 | The App Store build | `Utilities/Distribution.swift`, `Grants.swift`, `Paths.swift`, `SandboxCheck.swift`, `sb-askpass` | Which build this is and what it offers, what the user granted the sandbox (security-scoped bookmarks), `~` as the user's home, the sandbox self-check; the askpass helper both builds ship. See [Two builds](#two-builds). |
 
@@ -108,7 +108,11 @@ app tells you exactly what it sent to each server.
    leaves the attachment as it is: a read in `public` goes through `postgres_query`, and
    one in another schema to the native client with that schema first on its
    `search_path`, or, inside a transaction begun in the Query tab, through
-   `postgres_query` with the schema first on the transaction's `search_path`.
+   `postgres_query` with the schema first on the transaction's `search_path`. On
+   ClickHouse the pick is sent with every statement as the HTTP `database` parameter,
+   so an unqualified name resolves there too; a connection saved without a database
+   starts on the server's own current one (`currentDatabase()`), and a pick, or a `USE`,
+   of a database that doesn't exist is refused and the pick stays where it was.
 4. Disconnecting detaches the catalog, drops the connection's metadata cache, and stops
    its tunnel.
 
@@ -129,8 +133,8 @@ table, a transaction: `QueryEffects.needsOneSession`) runs whole on one connecti
 server's native client, or in one run of `sqlite3` (`QueryRoute.sessionScript`).
 Otherwise each statement runs in turn, and the first that fails stops the run. For each:
 
-1. `USE db` on MySQL, or `SET search_path TO x` on PostgreSQL, is the same switch as
-   picking that database or schema in the left panel.
+1. `USE db` on MySQL or ClickHouse, or `SET search_path TO x` on PostgreSQL, is the
+   same switch as picking that database or schema in the left panel.
 2. If it writes (`SQLBuilder.isReadOnly` says no) and the server it runs on (the one it
    names, else the one picked in the left panel) is read-only, it is refused with that
    connection's name; a writable connection open beside it is unaffected. MySQL's
@@ -507,7 +511,7 @@ keeps the hardened runtime's library validation. **Help → Acknowledgements** s
 licenses of all this code (`Acknowledgements.txt`, written by `scripts/acknowledgements.py`
 from the package's license files).
 
-The wrapper carries three local patches, each marked in the source and listed in that
+The wrapper carries four local patches, each marked in the source and listed in that
 folder's README:
 
 - a streaming result type over `duckdb_fetch_chunk`, so a large result is never
@@ -515,7 +519,9 @@ folder's README:
 - bulk column readers that walk each data chunk once, where the stock per-cell access
   allocated three objects per cell;
 - a chunk index for the result set, where the stock lookup walked every chunk from the
-  first on each access (quadratic in rows).
+  first on each access (quadratic in rows);
+- a failed statement throws DuckDB's own message, where the stock `execute` dropped it
+  (a failed `ATTACH` said only "Connection query failed").
 
 ## Security model
 

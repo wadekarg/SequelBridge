@@ -15,7 +15,7 @@ App Store Connect keeps every line break.
 - Age rating: 4+ (none of the content questions apply)
 - Copyright: 2026 Gajanan Wadekar
 - Screenshots: `.build/appstore/screenshots/`, in their numbered order (`scripts/appstore-screenshots.sh` makes them)
-- What's New: not asked for the first version
+- What's New: the text under "What's New" below, for the version being submitted
 
 ## Description (4000)
 
@@ -36,3 +36,11 @@ Your data stays on your Mac: connections and history are files on it, passwords 
 The App Store version runs in macOS's sandbox, so it asks once for your ~/.ssh folder (and for an SSH key kept elsewhere) and once for each folder holding a SQLite file you open. It can't connect through a local socket (use TCP/IP to 127.0.0.1) or use ssh-agent (use your key files).
 
 Free and open source (MIT): github.com/wadekarg/SequelBridge
+
+## What's New (4000)
+
+### 1.3.1
+
+Delete rows with the ⌫ key or the right-click menu in the Content tab, as well as with −. Both ask first, saying how many rows go.
+
+ClickHouse: a table name without its database means the database picked in the left panel, as on MySQL and PostgreSQL, and USE db picks a database there too; a database that doesn't exist is refused. A connection saved without a database starts on the server's current one.

@@ -19,7 +19,7 @@ scripts/run-all-tests.sh --down          # tear the containers down
 
 `--provision` is the canonical "A to Z from scratch" run: it drops and recreates the
 Docker containers, seeds every fixture from `scripts/fixtures/`, points every gated suite
-at them, and runs all 855 tests in 172 suites (about three minutes of tests after the build).
+at them, and runs all 861 tests in 173 suites (about three minutes of tests after the build).
 Then every MySQL suite runs three more times, with its server pointed at MySQL 8.4,
 MariaDB 11.4 and MySQL 8.0 in turn.
 That is the run that gates a merge. Even then two tests stay skipped on purpose: the
@@ -51,9 +51,12 @@ and PostgreSQL to Unix sockets in `/tmp/sb-sock` while the tests run
 On GitHub, every push to `main` and every pull request builds the app on Apple Silicon,
 on macOS 15 and macOS 26 (`.github/workflows/test.yml`), and runs the tests that need no
 database server, then the UI tests (`SequelBridgeUITests`, scheme `SequelBridgeUITests`).
-A third job builds the app on macOS 15 and starts it on macOS 14, the oldest macOS it
-supports (`scripts/launch-smoke.sh`: it starts, shows its window and stays up), since
-Xcode 26, which the app needs, doesn't run on macOS 14.
+A third job builds the App Store target and checks it (`scripts/test-appstore-build.sh`),
+then runs its own SSH and SQLite code inside the sandbox
+(`scripts/check-appstore-sandbox.sh --ci`). A fourth builds the app on macOS 15 and
+starts it on macOS 14, the oldest macOS it supports (`scripts/launch-smoke.sh`: it
+starts, shows its window and stays up), since Xcode 26, which the app needs, doesn't run
+on macOS 14.
 The UI tests click the workspace's tab strips and + buttons, check that six connection
 tabs all stay on screen with the + above the database menu, run a statement that names
 no server on the active tab, and close the active query tab with ⌘W.
@@ -72,8 +75,9 @@ through the SSH tunnel and a Unix socket (`SB_UI_PG_SOCKET_DIR`);
 edited there, runs a query and finds it in the Server tab's insights, and
 `ClickHouseWorkflowOverSSHUITests` does it through the tunnel;
 `SSHLoginUITests` (with `SB_UI_SSH_KEY`) types a one-time code and a password straight
-into the login dialog, without clicking its field; `MySQLActionsUITests` deletes rows,
-adds a row, truncates and drops a table, drops a foreign key and a trigger (each asks
+into the login dialog, without clicking its field; `MySQLActionsUITests` deletes rows
+with −, with ⌫ (Cancel keeps them, then **Delete 2 Rows**) and with the right-click
+menu's **Delete Row**, adds a row, truncates and drops a table, drops a foreign key and a trigger (each asks
 first, Cancel keeps it), adds a column in Structure (Save, then Revert of an unsaved
 one), adds an index, a foreign key and a trigger through their sheets, edits a result
 cell in its popup, makes a table with Create Table, stops a long query, and leaves the
@@ -106,10 +110,10 @@ classifier**, and **CSV type inference**), the **SQL formatter** (`SQLFormatterT
 result streaming and caps (`RowCapTests` — the "big query" coverage), the **result text
 filter** (`QueryResultFilterTests`), **chart data extraction** (`ChartDataTests`), result
 export incl. **Markdown/SQL-INSERT** (`ResultExporterTests`), parsers,
-the built-in drivers, the acknowledgements, sort order, write-path SQL, panel logic, stores, the
-query-conventions note, the demo fixture store, the App Store build's grants and sandbox
-hooks, the privacy manifest. Together with the gated suites below: 855 tests across 130
-files.
+the built-in drivers, the acknowledgements, sort order, write-path SQL, panel logic, row
+deletion's keys and titles, stores, the query-conventions note, the demo fixture store,
+the App Store build's grants and sandbox hooks, the privacy manifest. Together with the
+gated suites below: 861 tests across 131 files.
 
 **Gated real-DB suites** (run by the script against seeded containers):
 
@@ -130,7 +134,7 @@ files.
 | `DestructiveDDLVerifyTests` | `SB_DDL_VERIFY` | drop/truncate builders + server-side ORDER BY |
 | `CrossJoinReductionTests` | `SB_XJOIN_VERIFY` | **cross-server JOIN reduction == scanner, row for row** |
 | `ClickHouseBridgeTests` | `SB_CHBRIDGE_VERIFY` | **ClickHouse cross-join bridge** (materialize + reduce, lossless) |
-| `ClickHouseTests` | `SB_CH_VERIFY` | ClickHouse native HTTP: connect, browse, typed rows, DDL |
+| `ClickHouseTests` | `SB_CH_VERIFY` | ClickHouse native HTTP: connect, browse, typed rows, DDL; an unqualified name means a table in the database picked in the left panel, `USE` picks that database and the next statement runs there, a connection saved without a database starts on the server's current one, and `USE` of a database that doesn't exist keeps the pick where it was |
 | `ClickHouseInsightsTests` | `SB_CH_VERIFY` | ClickHouse Query Insights over `system.query_log` (recent/slow/by-type) |
 | `ReadOnlyModeTests` | `SB_MYSQL_VERIFY` | safe mode refuses every write path, Content-tab edits included; reads still work |
 | `ReadOnlyStatementTests`, `ReadOnlySQLiteTests` | always | `EXPLAIN ANALYZE` of a write counts as a write; on a read-only SQLite file a statement through DuckDB, a typed one, a Content edit and Structure are all refused, the file is unchanged, and reads still work |
@@ -151,7 +155,7 @@ files.
 | `BuiltInDriversTests` | always | the MySQL, PostgreSQL and SQLite drivers are built in and loaded when DuckDB starts; DuckDB installs nothing (auto-install off, its extension folder the app's own, still empty after a SQLite file is attached) and loads no unsigned extension; the app keeps library validation; `sqlite_attach` typed in DuckDB runs again and again (two drivers' types of one name shared one vtable: `scripts/check-driver-symbols.sh` now stops the DuckDB build on such a name) |
 | `AcknowledgementsTests` | always | Help → Acknowledgements: every component built into the app is named with its license, and so is each library in DuckDB's source (ICU, Thrift…) with an Apache NOTICE where one comes with it; MariaDB Connector/C's LGPL section says where its source is and how to relink it, and the window shows the whole file, to read and copy, not to edit |
 | `ClickHouseContentTests` | `SB_CH_VERIFY` | ClickHouse's Content tab on the real server: pages sorted and paged, every filter operator on a number column with its value quoted, and a `%`, `_` or backslash matching as itself |
-| `QueryRouteTests` | always | which path a Query-tab statement takes (QueryRoute): refused on a read-only target only, Explain's path, USE and SET search_path (quoted, folded, not DEFAULT or a list), as typed, the app's own client, ClickHouse, the passthrough, SQLite itself, DuckDB's catalog; one server named among several; inside a Query-tab transaction nothing runs on a connection of its own (a `SET` joins it, a `CALL` is refused there, a PostgreSQL read in another schema joins it too, the schema first on the transaction's `search_path`); a script that leaves a transaction open isn't run on one that closes; MariaDB's `BEGIN NOT ATOMIC` opens no transaction; MySQL 8's `WITH … DELETE` runs as typed, a `WITH` whose strings or names say DELETE reads |
+| `QueryRouteTests` | always | which path a Query-tab statement takes (QueryRoute): refused on a read-only target only, Explain's path, USE and SET search_path (quoted, folded, not DEFAULT or a list), as typed, the app's own client, ClickHouse (sent with the database picked in the left panel; its `USE` is the pick), the passthrough, SQLite itself, DuckDB's catalog; one server named among several; inside a Query-tab transaction nothing runs on a connection of its own (a `SET` joins it, a `CALL` is refused there, a PostgreSQL read in another schema joins it too, the schema first on the transaction's `search_path`); a script that leaves a transaction open isn't run on one that closes; MariaDB's `BEGIN NOT ATOMIC` opens no transaction; MySQL 8's `WITH … DELETE` runs as typed, a `WITH` whose strings or names say DELETE reads |
 | `DefaultContextTests` | always | DuckDB's one default database follows the connection a statement is for, after another connection's statement or a detach |
 | `ConnectionLifecycleTests` | always | a Connect that fails part-way leaves none of its connections attached; a server added in the workspace closes with the next Connect from Home; saving a SQLite connection writes nothing to the Keychain |
 | `HelpLinksTests` | always | where the Help menu and the About window point: the guide's pages (which must exist in the repo), the releases, the issue form, the website and the source; the About window's credits link the website and GitHub, in the window's own text color |
@@ -167,6 +171,7 @@ files.
 | `ReadFallbackTests` | always | where a Query-tab read that failed through DuckDB runs again: two columns of one name and a value the MySQL driver can't convert on the app's own client, SQLite newer than DuckDB's in macOS's `sqlite3`; never a read the user stopped, nor one inside a Query-tab transaction |
 | `SQLiteToolScriptTests` | always | `sqlite3` reading a script on its standard input: a big script that fails early says which statement, and the app stays up; it runs without copying its log records to stderr (a run from Xcode or a test), where macOS 15's sqlite3 logged each error |
 | `RelationsTableLayoutTests` | always | the Relations table in a pane narrower than its columns (the window a 1024×768 screen opens): it takes no more width than the pane has and scrolls, and its name column fits the longest name |
+| `RowDeletionTests` | always | deleting rows from the grid: ⌫ and ⌦ delete, alone or with ⌘ as in Finder, and not with another modifier or another key; the menu item and the question's button name the rows the same way (**Delete Row**, **Delete 3 Rows**) |
 | `ContentPagingTests` | always | Content's pages, duplicating a row, and on MySQL its dates read as the server keeps them (invisible columns left out) and sorted on the table's own column |
 | `ConnectionTypeTests` | always (what each engine offers) / `SB_SSH_VERIFY`, `SB_SOCKET_VERIFY` | every engine × connection type: PostgreSQL and ClickHouse over SSH, MySQL and PostgreSQL over sockets, EXPLAIN on both, ClickHouse socket refused, Test Connection and quitting close their tunnels |
 | `ContentEditTests` | always (SQLite) / `SB_PG_VERIFY` (PostgreSQL) | a Content-tab cell edit and set-to-NULL reach the database, run the way the panel runs them (`executeWrite`) |

@@ -7,7 +7,8 @@
 # JOIN reduction, the ClickHouse bridge, production schema shapes, connections
 # through SSH tunnels and Unix sockets) run against throwaway Docker containers this
 # script can provision and seed for you, plus a local Unix-socket relay it starts.
-# Every MySQL suite runs twice: against MariaDB 10.0, then against MySQL 8.4.
+# Every MySQL suite runs four times: against MariaDB 10.0, then MySQL 8.4, MariaDB 11.4
+# and MySQL 8.0.
 #
 # Usage:
 #   scripts/run-all-tests.sh                 # reuse running containers, run everything

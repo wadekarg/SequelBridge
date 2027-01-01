@@ -65,7 +65,7 @@ forget the apps in a folder (the scripts above do it for theirs).
 ## Test
 
 ```bash
-scripts/run-all-tests.sh --hermetic     # unit tests, no Docker, about two minutes
+scripts/run-all-tests.sh --hermetic     # unit tests + the App Store build check, no Docker, about three minutes
 scripts/run-all-tests.sh                # the full matrix against local containers
 scripts/run-all-tests.sh --provision    # the same from scratch: fresh containers, seeded
 ```
