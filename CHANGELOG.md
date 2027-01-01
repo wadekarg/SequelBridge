@@ -2,7 +2,9 @@
 
 Notable changes, newest first. The format follows [Keep a Changelog](https://keepachangelog.com/).
 
-## 1.3.1 — unreleased
+## 1.3.1 — 2027-01-01
+
+The first website and Homebrew release since 1.2.4: it also brings everything in 1.3.0 below, which went only to the Mac App Store.
 
 ### Fixed
 - **ClickHouse: a table name without its database means the database picked in the left
@@ -15,7 +17,7 @@ Notable changes, newest first. The format follows [Keep a Changelog](https://kee
 - **Delete rows with ⌫ or the right-click menu** in the Content tab, as well as with −.
   Both ask first, saying how many rows go.
 
-## 1.3.0 — unreleased
+## 1.3.0 — Mac App Store only
 
 ### Changed
 - **The MySQL, PostgreSQL and SQLite drivers are built into the app.** The first
